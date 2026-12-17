@@ -1,0 +1,43 @@
+name: Hosted macOS smoke test
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  smoke-test:
+    runs-on: macos-15
+    timeout-minutes: 10
+    steps:
+      - name: Verify hosted runner and compile Swift fixture
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          test "$RUNNER_OS" = macOS
+          test "$RUNNER_ARCH" = ARM64
+          swift --version
+          cat > "$RUNNER_TEMP/SmokeTest.swift" <<'SWIFT'
+          import AppKit
+
+          func timeLabel(minutes: Int) -> String? {
+            guard minutes >= 0 else { return nil }
+            return "\(minutes / 60)h \(minutes % 60)m"
+          }
+
+          precondition(timeLabel(minutes: 125) == "2h 5m")
+          precondition(timeLabel(minutes: -1) == nil)
+          precondition(NSSize(width: 320, height: 200).width == 320)
+          print("Passed: Swift compilation and both cases; AppKit loaded.")
+          SWIFT
+          swiftc "$RUNNER_TEMP/SmokeTest.swift" -o "$RUNNER_TEMP/SmokeTest"
+          "$RUNNER_TEMP/SmokeTest"
+          {
+            echo "### Hosted Mac smoke test passed"
+            echo "- Runner: $RUNNER_ENVIRONMENT · $RUNNER_OS · $RUNNER_ARCH"
+            echo "- Workflow revision: `$GITHUB_SHA`"
+          } >> "$GITHUB_STEP_SUMMARY"
